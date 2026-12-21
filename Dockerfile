@@ -13,4 +13,4 @@ RUN mkdir -p public/uploads/temp public/uploads/avatars public/uploads/medias &&
 
 EXPOSE 9000
 
-CMD ["node", "src/server.js"]
+CMD ["sh", "-c", "node src/migrate.js && exec node src/server.js"]
