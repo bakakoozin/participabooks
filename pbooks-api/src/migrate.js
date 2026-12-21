@@ -2,14 +2,9 @@ import "dotenv/config";
 import mysql from "mysql2/promise";
 import { readdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import options from "./config/db-options.js";
 
-const connection = await mysql.createConnection({
-  host: process.env.DB_HOST,
-  database: process.env.DB_NAME,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASS,
-  multipleStatements: true,
-});
+const connection = await mysql.createConnection({ ...options, multipleStatements: true });
 
 let locked = false;
 try {
