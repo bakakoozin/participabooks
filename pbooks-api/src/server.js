@@ -1,7 +1,6 @@
 import "dotenv/config"; // Charge les variables d'environnement depuis un fichier .env
 import cors from "cors"; // Middleware pour gérer les politiques CORS
 import express from "express"; // Framework pour créer le serveur HTTP
-import cookieParser from "cookie-parser"; // Middleware pour parser les cookies
 import path from "path"; // Module pour gérer les chemins de fichiers
 
 import router from "./router/index.routes.js" // Importation des routes principales
@@ -20,12 +19,10 @@ app.use(
         origin: process.env.CLIENT_URL,
         credentials: true,
         methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allowedHeaders: ["Content-Type", "Accept", "Authorization", "Cookie"],
-        exposedHeaders: ["set-cookie"],
+        allowedHeaders: ["Content-Type", "Accept", "Authorization"],
     })
 );
 
-app.use(cookieParser()); // Parse les cookies des requêtes entrantes
 app.use(express.json()); // Parse les corps des requêtes au format JSON
 app.use(express.urlencoded({ extended: true }));
 
@@ -54,10 +51,13 @@ app.use(base_url, router);
 //============================== GESTION DES ERREURS ===========================//
 
 // Middleware pour gérer les erreurs globales
-app.use((_err, _req, res, _next) => {
-    res.status(500).json({
-        msg: "Une erreur s'est produite. Veuillez réessayer plus tard.", // Message d'erreur générique
-    });
+app.use((error, _req, res, _next) => {
+    console.error("Erreur API:", error.message);
+    const response = {
+        msg: "Une erreur s'est produite. Veuillez réessayer plus tard.",
+    };
+    if (process.env.NODE_ENV === "development") response.detail = error.message;
+    res.status(500).json(response);
     return;
 });
 
