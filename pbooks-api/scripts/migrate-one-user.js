@@ -38,10 +38,22 @@ export async function migrateOne({ db, request, orgId, projectId, userId, execut
   if (!(rolesResponse.result || []).some((role) => role.key === user.role)) {
     throw new Error("Le role du compte n'existe pas dans le projet : aucune modification.");
   }
-  for (const [key, value] of [["userName", email], ["email", email]]) {
-    const query = new URLSearchParams({ [key]: value });
-    const check = await request("GET", `/users/_is_unique?${query}`);
-    if (check.isUnique !== true) throw new Error("Compte deja present ou unicite non verifiable : aucune modification.");
+  const usernameCheck = await request("GET", `/users/_is_unique?${new URLSearchParams({ userName: email })}`);
+  if (usernameCheck.isUnique !== true) throw new Error("Identifiant deja utilise ou unicite non verifiable : aucune modification.");
+
+  let offset = 0;
+  while (true) {
+    const page = await request("POST", "/users/_search", { query: { limit: 100, offset: String(offset) }, queries: [] });
+    const users = page.result || [];
+    for (const candidate of users) {
+      if (!candidate.details?.resourceOwner) throw new Error("Organisation d'un compte introuvable : aucune modification.");
+      if (candidate.details.resourceOwner === orgId &&
+          candidate.human?.email?.email?.trim().toLowerCase() === email.toLowerCase()) {
+        throw new Error("Adresse deja presente dans l'organisation cible : aucune modification.");
+      }
+    }
+    if (users.length < 100) break;
+    offset += users.length;
   }
   if (!execute) return { state: "eligible", localId: String(user.id), role: user.role };
 

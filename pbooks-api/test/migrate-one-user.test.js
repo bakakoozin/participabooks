@@ -11,6 +11,7 @@ function fixture(overrides = {}) {
     if (path === "/projects/project") return { project: { id: "project", details: { resourceOwner: "org" } } };
     if (path.endsWith("/roles/_search")) return { result: [{ key: "moderator" }] };
     if (path.startsWith("/users/_is_unique?")) return { isUnique: true };
+    if (path === "/users/_search") return { result: [] };
     if (path === "/users/human/_import") return { userId: "subject", details: { resourceOwner: "org" } };
     if (path === "/users/subject/grants") return {};
     throw Error("Unexpected request");
@@ -46,4 +47,24 @@ test("signale un import partiel si l'attribution du role echoue", async () => {
     return f.request(...args);
   };
   await assert.rejects(migrateOne({ ...f, request, execute: true }), /subject.*intervention manuelle/);
+});
+test("accepte une adresse identique dans une autre organisation", async () => {
+  const f = fixture();
+  const request = async (...args) => {
+    if (args[1] === "/users/_search") return { result: [
+      { details: { resourceOwner: "other-org" }, human: { email: { email: "test@example.invalid" } } },
+    ] };
+    return f.request(...args);
+  };
+  assert.equal((await migrateOne({ ...f, request, execute: false })).state, "eligible");
+});
+test("refuse une adresse identique dans l'organisation cible", async () => {
+  const f = fixture();
+  const request = async (...args) => {
+    if (args[1] === "/users/_search") return { result: [
+      { details: { resourceOwner: "org" }, human: { email: { email: "TEST@example.invalid" } } },
+    ] };
+    return f.request(...args);
+  };
+  await assert.rejects(migrateOne({ ...f, request, execute: false }), /deja presente/);
 });
