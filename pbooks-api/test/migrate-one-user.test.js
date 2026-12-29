@@ -68,3 +68,10 @@ test("refuse une adresse identique dans l'organisation cible", async () => {
   };
   await assert.rejects(migrateOne({ ...f, request, execute: false }), /deja presente/);
 });
+test("importe avec un identifiant alternatif sans modifier l'adresse du compte", async () => {
+  const f = fixture();
+  await migrateOne({ ...f, execute: true, alternateUsername: true });
+  const creation = f.calls.find((c) => c.path === "/users/human/_import");
+  assert.equal(creation.body.userName, "participabooks-project-5");
+  assert.equal(creation.body.email.email, "test@example.invalid");
+});

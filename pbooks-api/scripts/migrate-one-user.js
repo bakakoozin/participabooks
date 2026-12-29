@@ -6,7 +6,7 @@ import options from "../src/config/db-options.js";
 const ROLES = new Set(["user", "moderator", "admin"]);
 const HASH = /^\$2[ab]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
-export async function migrateOne({ db, request, orgId, projectId, userId, execute }) {
+export async function migrateOne({ db, request, orgId, projectId, userId, execute, alternateUsername = false }) {
   const projectResponse = await request("GET", `/projects/${encodeURIComponent(projectId)}`);
   if (projectResponse.project?.id !== projectId || projectResponse.project?.details?.resourceOwner !== orgId) {
     throw new Error("Le projet ne correspond pas a l'organisation demandee.");
@@ -38,7 +38,8 @@ export async function migrateOne({ db, request, orgId, projectId, userId, execut
   if (!(rolesResponse.result || []).some((role) => role.key === user.role)) {
     throw new Error("Le role du compte n'existe pas dans le projet : aucune modification.");
   }
-  const usernameCheck = await request("GET", `/users/_is_unique?${new URLSearchParams({ userName: email })}`);
+  const username = alternateUsername ? `participabooks-${projectId}-${user.id}` : email;
+  const usernameCheck = await request("GET", `/users/_is_unique?${new URLSearchParams({ userName: username })}`);
   if (usernameCheck.isUnique !== true) throw new Error("Identifiant deja utilise ou unicite non verifiable : aucune modification.");
 
   let offset = 0;
@@ -60,7 +61,7 @@ export async function migrateOne({ db, request, orgId, projectId, userId, execut
   let imported;
   try {
     imported = await request("POST", "/users/human/_import", {
-      userName: email,
+      userName: username,
       profile: { firstName: user.pseudo || "Utilisateur", lastName: "Participabooks", displayName: user.pseudo || "Utilisateur" },
       email: { email, isEmailVerified: false },
       hashedPassword: { value: user.password, algorithm: "bcrypt" },
@@ -111,7 +112,7 @@ async function main() {
   };
   const db = await mysql.createConnection(options);
   try {
-    const result = await migrateOne({ db, request, orgId, projectId, userId, execute });
+    const result = await migrateOne({ db, request, orgId, projectId, userId, execute, alternateUsername: process.env.MIGRATION_ALTERNATE_USERNAME === "true" });
     console.log(JSON.stringify(result));
   } finally { await db.end(); }
 }
