@@ -84,32 +84,66 @@ export const setUserActive = (subject, active) =>
     method: "POST",
   });
 
+const APP_ROLES = ["admin", "moderator", "user"];
+
+export const listProjectGrants = async (subjects) => {
+  const unique = [...new Set(subjects.filter(Boolean))];
+  if (!unique.length) return [];
+  const all = [];
+  const limit = 100;
+  let offset = 0;
+  while (true) {
+    const page = await managementRequest("/users/grants/_search", {
+      method: "POST",
+      body: JSON.stringify({
+        query: { limit, offset: String(offset) },
+        queries: [
+          { projectIdQuery: { projectId: process.env.ZITADEL_PROJECT_ID } },
+        ],
+      }),
+    });
+    const results = page.result || [];
+    all.push(...results.filter((grant) =>
+      grant.projectId === process.env.ZITADEL_PROJECT_ID && unique.includes(grant.userId)
+    ));
+    if (results.length < limit) break;
+    offset += results.length;
+  }
+  return all;
+};
+
+export const getProjectRoles = async (subjects) => {
+  const grants = await listProjectGrants(subjects);
+  const roles = {};
+  for (const grant of grants) {
+    if (grant.state && grant.state !== "USER_GRANT_STATE_ACTIVE") continue;
+    const candidate = APP_ROLES.find((role) => grant.roleKeys?.includes(role));
+    if (candidate && (!roles[grant.userId] ||
+      APP_ROLES.indexOf(candidate) < APP_ROLES.indexOf(roles[grant.userId]))) {
+      roles[grant.userId] = candidate;
+    }
+  }
+  return roles;
+};
+
 export const setProjectRole = async (subject, role) => {
-  if (!["user", "moderator", "admin"].includes(role)) {
-    const error = new Error("Rôle non autorisé.");
+  if (!APP_ROLES.includes(role)) {
+    const error = new Error("Role non autorise.");
     error.status = 400;
     throw error;
   }
-
-  const grants = await managementRequest("/users/grants/_search", {
-    method: "POST",
-    body: JSON.stringify({ query: { userIdQuery: { userId: subject } } }),
-  });
-  const projectGrants = (grants.result || []).filter(
-    (grant) => grant.projectId === process.env.ZITADEL_PROJECT_ID
-  );
-  await Promise.all(
-    projectGrants.map((grant) =>
-      managementRequest(`/users/grants/${grant.id}`, { method: "DELETE" })
-    )
-  );
-
-  return managementRequest(`/users/${subject}/grants`, {
-    method: "POST",
-    body: JSON.stringify({
-      projectId: process.env.ZITADEL_PROJECT_ID,
-      roleKeys: [role],
-    }),
+  const grants = await listProjectGrants([subject]);
+  if (grants.length > 1) {
+    const error = new Error("Plusieurs attributions existent pour ce compte ; intervention necessaire.");
+    error.status = 409;
+    throw error;
+  }
+  if (!grants.length) return assignProjectRole(subject, role);
+  const grant = grants[0];
+  const roleKeys = [...(grant.roleKeys || []).filter((key) => !APP_ROLES.includes(key)), role];
+  return managementRequest(`/users/${encodeURIComponent(subject)}/grants/${encodeURIComponent(grant.id)}`, {
+    method: "PUT",
+    body: JSON.stringify({ roleKeys }),
   });
 };
 export const assignProjectRole = (subject, role) => {

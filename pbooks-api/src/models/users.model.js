@@ -9,7 +9,7 @@ class User {
 
     // Requête principale pour récupérer les utilisateurs
     const MAIN_QUERY = `
-      SELECT id, zitadel_subject, email, pseudo, created_at, status, avatar
+      SELECT id, zitadel_subject, email, pseudo, created_at, status, avatar, role
       FROM users
       WHERE email LIKE CONCAT('%', ?, '%') OR pseudo LIKE CONCAT('%', ?, '%')
       ORDER BY created_at DESC

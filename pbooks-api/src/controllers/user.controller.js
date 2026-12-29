@@ -4,7 +4,7 @@ import fs from "fs";
 import User from "../models/users.model.js";
 import handleUpload from "../config/formidable.js";
 import { getPage } from "../utils/getPage.js";
-import { setProjectRole, setUserActive } from "../services/zitadel.service.js";
+import { getProjectRoles, setProjectRole, setUserActive } from "../services/zitadel.service.js";
 
 //============================== GET =======================================//
 
@@ -16,8 +16,13 @@ const getAll = async (req, res, next) => {
 
   try {
     const { datas, count } = await User.findAll(search, page, limit);
+    const roles = await getProjectRoles(datas.map((user) => user.zitadel_subject));
+    const users = datas.map((user) => ({
+      ...user,
+      role: user.zitadel_subject ? roles[user.zitadel_subject] || null : user.role,
+    }));
     const totalPages = Math.ceil(count / limit);
-    res.json({ datas, totalPages });
+    res.json({ datas: users, totalPages });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
